@@ -32,6 +32,16 @@ This mode is optimized for runs where target locations are approximately known (
   3. **Arrival**: If no color is detected by the time it reaches the coordinate, it starts the `LOCATE` routine at the destination.
   4. **Sequence**: After a successful drop, it proceeds to the next coordinate-color pair.
 
+### 2.3 mission_runner_alt1
+Alternative for 2.1, but approximates positions of seen non-priority colors, targeting the position when the color is the priority
+
+- **Workflow**:
+  1. **Patrol**: Robot follows a set of waypoints.
+  2. **Detection**: Listens for the *current* target color in the sequence. Detections of non-target colors stores approximation of color
+  3. **Locate & Pick**: Once the correct color is detected, the robot stops, aligns (Locate), and performs the pickup (Pick).
+  4. **Drop**: Returns home to drop the object.
+  5. **Advance**: Switches to the next color in the sequence and resumes patrol. If there is an available approximation for the color, the robot directly heads to that point.
+
 ## 3. Configuration Parameters
 
 We introduced several new parameters to `mission_runner` to support these features:
@@ -64,6 +74,21 @@ if self._state == MissionPhase.MANUAL_NAV_TO_TARGET:
     self._cancel_goal_handle(self._nav_goal_handle)
     self._set_state(MissionPhase.LOCATE)
 ```
+### Color Position Memorisation (alternative AUTO mode)
+To optimize speed, we added a dictionary that store positions of detected non-priority colors. Theses positions are approximates made from the position of the robot last time the color was seen combined with the distance of the color at that moment from the camera.
+```python
+def _approximate_position(self, detected_distance: float) -> Optional[Tuple[float, float]]:
+        """Approximate position of detected color based on robot's current position and yaw."""
+        position = self.get_robot_xy()
+        yaw = self.get_robot_yaw()
+        if position is None or yaw is None:
+            return None
+        if detected_distance is None:
+            detected_distance = 0.0
+        approx_x = position[0] + detected_distance * math.cos(yaw)
+        approx_y = position[1] + detected_distance * math.sin(yaw)
+        return (approx_x, approx_y)
+```
 
 ## 5. Running the Solution
 
@@ -82,3 +107,10 @@ ros2 run winterhack mission_runner --ros-args \
 ```
 
 *Note: The `manual_targets` list must match the length of `mission_color_sequence` (2 coordinates per color).*
+
+**Alternative Auto Mode:**
+```bash
+ros2 run winterhack mission_runner_alt1
+```
+
+*Note: Does not have parameters*
